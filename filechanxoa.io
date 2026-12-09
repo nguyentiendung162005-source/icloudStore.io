@@ -129,8 +129,9 @@ function newOrderCode() {
 
 /* ---------- Admin mặc định ---------- */
 function ensureAdmin() {
-  const email = nguyentiendung162005@gmail.com
-  const pw = Dung162005@@
+  /* Admin mặc định (có thể ghi đè bằng biến môi trường ADMIN_EMAIL / ADMIN_PASSWORD) */
+  const email = clean(process.env.ADMIN_EMAIL || 'nguyentiendung162005@gmail.com').toLowerCase();
+  const pw = process.env.ADMIN_PASSWORD || 'Dung162005@@';
   if (email && pw) {
     if (pw.length < 8) { console.error('ADMIN_PASSWORD phải từ 8 ký tự'); process.exit(1); }
     const u = db.users.find(x => x.email === email);
