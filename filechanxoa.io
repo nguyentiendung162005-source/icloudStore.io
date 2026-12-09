@@ -1,361 +1,375 @@
+'use strict';
+/*
+ * iCloudStore backend - Node.js thuần, không cần cài thêm package.
+ * Chạy:  node server.js
+ * Admin: đặt ADMIN_EMAIL và ADMIN_PASSWORD trước khi chạy lần đầu
+ *        (nếu không, hệ thống tự tạo admin và in mật khẩu ra màn hình 1 lần).
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 
-"use client";
+const PORT = Number(process.env.PORT) || 3000;
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+const DATA = path.join(__dirname, 'data');
+const REC = path.join(DATA, 'receipts');
+const DBF = path.join(DATA, 'db.json');
+const PRICE = 35000;
+const SESSION_MS = 7 * 24 * 3600 * 1000;
+const RESET_MS = 30 * 60 * 1000;
+const MAX_BODY = 5 * 1024 * 1024;
+const MAX_IMG = 3 * 1000 * 1000;
 
-import { useState } from "react";
-import {
-  ShieldCheck, ShoppingBag, User, Receipt,
-  LayoutDashboard, Search, Download, Menu,
-  X, CreditCard, Package, LogOut, Plus,
-  CheckCircle2, Clock, FileCode, Lock
-} from "lucide-react";
+fs.mkdirSync(REC, { recursive: true });
 
-const initialProducts = [
-  {
-    id: 1,
-    name: "Digital Tool Pack",
-    description: "Bộ tài liệu kỹ thuật số hợp pháp",
-    price: 99000,
-    category: "Digital Files",
-    icon: FileCode
-  },
-  {
-    id: 2,
-    name: "Device Care Kit",
-    description: "Tài liệu bảo vệ và chăm sóc thiết bị",
-    price: 149000,
-    category: "Device Care",
-    icon: ShieldCheck
-  },
-  {
-    id: 3,
-    name: "Technical Guide",
-    description: "Hướng dẫn kỹ thuật dành cho người dùng",
-    price: 79000,
-    category: "E-book",
-    icon: Package
-  }
-];
-
-const money = (n: number) =>
-  new Intl.NumberFormat("vi-VN").format(n) + "đ";
-
-export default function Home() {
-  const [tab, setTab] = useState("store");
-  const [products, setProducts] = useState(initialProducts);
-  const [orders, setOrders] = useState<any[]>([]);
-  const [search, setSearch] = useState("");
-  const [mobileMenu, setMobileMenu] = useState(false);
-
-  function buy(product: any) {
-    const order = {
-      id: "IC" + Date.now(),
-      product: product.name,
-      price: product.price,
-      status: "Chờ thanh toán",
-      date: new Date().toLocaleString("vi-VN")
-    };
-
-    setOrders(old => [order, ...old]);
-    setTab("orders");
-  }
-
-  function addProduct() {
-    const name = prompt("Tên sản phẩm:");
-    if (!name) return;
-
-    const price = Number(prompt("Giá sản phẩm (VNĐ):"));
-    if (!price || price <= 0) return;
-
-    setProducts(old => [...old, {
-      id: Date.now(),
-      name,
-      description: "Sản phẩm kỹ thuật số mới",
-      price,
-      category: "Digital Files",
-      icon: FileCode
-    }]);
-  }
-
-  const nav = [
-    { id: "store", label: "Cửa hàng", icon: ShoppingBag },
-    { id: "orders", label: "Đơn hàng", icon: Receipt },
-    { id: "account", label: "Tài khoản", icon: User },
-    { id: "admin", label: "Quản trị", icon: LayoutDashboard }
-  ];
-
-  return (
-    <main className="min-h-screen bg-[#080D17] text-white">
-      {/* HEADER */}
-      <header className="sticky top-0 z-30 border-b border-slate-800 bg-[#080D17]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-          <button onClick={() => setTab("store")}
-            className="flex items-center gap-3">
-            <div className="rounded-xl bg-cyan-500/10 p-2">
-              <ShieldCheck className="text-cyan-400" size={27}/>
-            </div>
-            <div className="text-left">
-              <h1 className="text-xl font-black tracking-wide">
-                iCloud <span className="text-cyan-400">Store</span>
-              </h1>
-              <p className="text-[9px] tracking-[3px] text-slate-500">
-                DIGITAL TECHNOLOGY
-              </p>
-            </div>
-          </button>
-
-          <nav className="hidden gap-7 md:flex">
-            {nav.map(item => (
-              <button key={item.id}
-                onClick={() => setTab(item.id)}
-                className={`text-sm transition ${
-                  tab === item.id
-                    ? "text-cyan-400"
-                    : "text-slate-400 hover:text-white"
-                }`}>
-                {item.label}
-              </button>
-            ))}
-          </nav>
-
-          <button onClick={() => setMobileMenu(!mobileMenu)}
-            className="rounded-lg border border-slate-700 p-2 md:hidden">
-            {mobileMenu ? <X/> : <Menu/>}
-          </button>
-        </div>
-
-        {mobileMenu && (
-          <div className="border-t border-slate-800 p-4 md:hidden">
-            {nav.map(item => (
-              <button key={item.id}
-                onClick={() => {
-                  setTab(item.id);
-                  setMobileMenu(false);
-                }}
-                className="flex w-full gap-3 p-3 text-slate-300">
-                <item.icon size={19}/> {item.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </header>
-
-      <div className="mx-auto max-w-7xl px-5 py-8">
-
-        {/* STORE */}
-        {tab === "store" && (
-          <>
-            <section className="relative overflow-hidden rounded-3xl border border-cyan-900/40 bg-gradient-to-br from-[#10263C] via-[#0C1729] to-[#080D17] p-8 md:p-16">
-              <div className="relative z-10 max-w-xl">
-                <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-xs text-cyan-300">
-                  DIGITAL PRODUCTS STORE
-                </span>
-                <h2 className="mt-7 text-4xl font-black leading-tight md:text-6xl">
-                  YOUR DIGITAL
-                  <span className="block text-cyan-400">WORLD STARTS HERE.</span>
-                </h2>
-                <p className="mt-5 max-w-lg text-sm leading-7 text-slate-400">
-                  Kho tài liệu và sản phẩm kỹ thuật số.
-                  Mua hàng nhanh chóng, quản lý đơn hàng
-                  và tải xuống an toàn.
-                </p>
-                <button onClick={() =>
-                  document.getElementById("products")?.scrollIntoView({
-                    behavior: "smooth"
-                  })}
-                  className="mt-7 rounded-xl bg-cyan-500 px-7 py-3 font-bold text-black hover:bg-cyan-400">
-                  Khám phá sản phẩm →
-                </button>
-              </div>
-              <ShieldCheck className="absolute -right-10 top-10 h-80 w-80 text-cyan-400/5"/>
-            </section>
-
-            <section id="products" className="py-12">
-              <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-2xl font-bold">Sản phẩm nổi bật</h2>
-                  <p className="mt-2 text-sm text-slate-500">
-                    Sản phẩm kỹ thuật số của iCloud Store
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-[#101827] px-4">
-                  <Search size={18} className="text-slate-500"/>
-                  <input value={search}
-                    onChange={e => setSearch(e.target.value)}
-                    placeholder="Tìm sản phẩm..."
-                    className="w-36 bg-transparent py-3 text-sm outline-none"/>
-                </div>
-              </div>
-
-              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {products.filter(p =>
-                  p.name.toLowerCase().includes(search.toLowerCase())
-                ).map(product => (
-                  <article key={product.id}
-                    className="group rounded-2xl border border-slate-800 bg-[#101827] p-5 transition hover:-translate-y-1 hover:border-cyan-500/50">
-                    <div className="flex h-32 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-900/30 to-blue-900/10">
-                      <product.icon size={55}
-                        className="text-cyan-400"/>
-                    </div>
-                    <p className="mt-5 text-xs text-cyan-400">
-                      {product.category}
-                    </p>
-                    <h3 className="mt-2 text-lg font-bold">
-                      {product.name}
-                    </h3>
-                    <p className="mt-2 min-h-10 text-sm text-slate-500">
-                      {product.description}
-                    </p>
-                    <div className="mt-5 flex items-center justify-between">
-                      <span className="text-xl font-black text-cyan-400">
-                        {money(product.price)}
-                      </span>
-                      <button onClick={() => buy(product)}
-                        className="rounded-lg bg-cyan-500 px-4 py-2 text-sm font-bold text-black hover:bg-cyan-400">
-                        Mua ngay
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </section>
-          </>
-        )}
-
-        {/* ORDERS */}
-        {tab === "orders" && (
-          <section>
-            <h2 className="text-3xl font-bold">Lịch sử đơn hàng</h2>
-            <p className="mt-2 text-slate-500">
-              Theo dõi giao dịch và sản phẩm đã mua
-            </p>
-            <div className="mt-8 overflow-x-auto rounded-2xl border border-slate-800 bg-[#101827]">
-              <table className="w-full min-w-[600px] text-left text-sm">
-                <thead className="border-b border-slate-800 text-slate-400">
-                  <tr>
-                    <th className="p-5">Mã đơn</th>
-                    <th className="p-5">Sản phẩm</th>
-                    <th className="p-5">Giá</th>
-                    <th className="p-5">Trạng thái</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {orders.map(order => (
-                    <tr key={order.id}
-                      className="border-b border-slate-800">
-                      <td className="p-5 text-cyan-400">{order.id}</td>
-                      <td className="p-5">{order.product}</td>
-                      <td className="p-5">{money(order.price)}</td>
-                      <td className="p-5">
-                        <span className="rounded-full bg-yellow-500/10 px-3 py-1 text-yellow-400">
-                          {order.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                  {orders.length === 0 && (
-                    <tr><td colSpan={4}
-                      className="p-10 text-center text-slate-500">
-                      Bạn chưa có đơn hàng nào.
-                    </td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-
-        {/* ACCOUNT */}
-        {tab === "account" && (
-          <section className="mx-auto max-w-xl rounded-2xl border border-slate-800 bg-[#101827] p-8">
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-cyan-500/10">
-              <User size={38} className="text-cyan-400"/>
-            </div>
-            <h2 className="mt-5 text-center text-2xl font-bold">
-              Tài khoản khách hàng
-            </h2>
-            <p className="mt-2 text-center text-sm text-slate-500">
-              Đăng nhập để quản lý đơn hàng và file đã mua.
-            </p>
-            <label className="mt-8 block text-sm">Email</label>
-            <input placeholder="email@example.com"
-              className="mt-2 w-full rounded-xl border border-slate-700 bg-[#080D17] p-4 outline-none focus:border-cyan-400"/>
-            <label className="mt-5 block text-sm">Mật khẩu</label>
-            <input type="password" placeholder="••••••••"
-              className="mt-2 w-full rounded-xl border border-slate-700 bg-[#080D17] p-4 outline-none focus:border-cyan-400"/>
-            <button className="mt-6 w-full rounded-xl bg-cyan-500 p-4 font-bold text-black">
-              Đăng nhập
-            </button>
-            <p className="mt-4 text-center text-xs text-slate-500">
-              Bản demo giao diện – cần tích hợp hệ thống xác thực.
-            </p>
-          </section>
-        )}
-
-        {/* ADMIN */}
-        {tab === "admin" && (
-          <section>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 className="text-3xl font-bold">Admin Dashboard</h2>
-                <p className="mt-2 text-sm text-slate-500">
-                  Quản lý cửa hàng iCloud Store
-                </p>
-              </div>
-              <button onClick={addProduct}
-                className="flex items-center gap-2 rounded-xl bg-cyan-500 px-5 py-3 font-bold text-black">
-                <Plus size={18}/> Thêm sản phẩm
-              </button>
-            </div>
-
-            <div className="mt-8 grid gap-4 sm:grid-cols-3">
-              {[
-                ["Sản phẩm", products.length, Package],
-                ["Đơn hàng", orders.length, Receipt],
-                ["Đang chờ thanh toán",
-                  orders.filter(o => o.status === "Chờ thanh toán").length,
-                  Clock]
-              ].map(([label, value, Icon]: any) => (
-                <div key={label}
-                  className="rounded-2xl border border-slate-800 bg-[#101827] p-6">
-                  <Icon className="text-cyan-400"/>
-                  <p className="mt-4 text-sm text-slate-500">{label}</p>
-                  <h3 className="mt-2 text-3xl font-black">{value}</h3>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-8 rounded-2xl border border-slate-800 bg-[#101827] p-6">
-              <h3 className="mb-5 font-bold">Quản lý sản phẩm</h3>
-              {products.map(p => (
-                <div key={p.id}
-                  className="flex items-center justify-between border-b border-slate-800 py-4">
-                  <div>
-                    <p className="font-bold">{p.name}</p>
-                    <p className="mt-1 text-sm text-slate-500">
-                      {money(p.price)}
-                    </p>
-                  </div>
-                  <button onClick={() =>
-                    setProducts(old => old.filter(x => x.id !== p.id))}
-                    className="text-sm text-red-400">
-                    Xóa
-                  </button>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-      </div>
-
-      <footer className="mt-16 border-t border-slate-800 px-5 py-8 text-center">
-        <h3 className="font-black">iCloud <span className="text-cyan-400">Store</span></h3>
-        <p className="mt-2 text-xs text-slate-500">
-          Digital Products • Secure Payments • Instant Delivery
-        </p>
-        <p className="mt-4 text-xs text-slate-600">
-          © 2026 iCloud Store. All rights reserved.
-        </p>
-      </footer>
-    </main>
-  );
+/* ---------- Database (file JSON) ---------- */
+let db = { users: [], orders: [], sessions: [] };
+try { db = Object.assign(db, JSON.parse(fs.readFileSync(DBF, 'utf8'))); } catch (e) {}
+function save() {
+  const tmp = DBF + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db));
+  fs.renameSync(tmp, DBF);
 }
+
+/* ---------- Tiện ích ---------- */
+const rid = () => crypto.randomBytes(8).toString('hex');
+const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
+function hashPw(p) {
+  const salt = crypto.randomBytes(16);
+  return salt.toString('hex') + ':' + crypto.scryptSync(p, salt, 64).toString('hex');
+}
+function checkPw(p, stored) {
+  const [s, h] = String(stored).split(':');
+  const x = crypto.scryptSync(p, Buffer.from(s, 'hex'), 64);
+  return crypto.timingSafeEqual(x, Buffer.from(h, 'hex'));
+}
+const DUMMY = hashPw('dummy-password');
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
+const clean = s => String(s ?? '').trim();
+
+/* Giới hạn số lần thử (chống dò mật khẩu) */
+const hits = new Map();
+function limited(key, max, windowMs) {
+  const now = Date.now();
+  const arr = (hits.get(key) || []).filter(t => now - t < windowMs);
+  if (arr.length >= max) { hits.set(key, arr); return true; }
+  arr.push(now); hits.set(key, arr);
+  return false;
+}
+setInterval(() => { const n = Date.now(); for (const [k, v] of hits) if (!v.some(t => n - t < 3600e3)) hits.delete(k); }, 600e3).unref();
+
+class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const fail = (status, msg) => { throw new HttpError(status, msg); };
+
+function ipOf(req) {
+  if (TRUST_PROXY) return String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
+  return req.socket.remoteAddress;
+}
+function parseCookies(req) {
+  const out = {};
+  String(req.headers.cookie || '').split(';').forEach(p => {
+    const i = p.indexOf('='); if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim());
+  });
+  return out;
+}
+function setCookie(req, res, value, maxAgeSec) {
+  const secure = (req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted) ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `sid=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSec}${secure}`);
+}
+function send(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(body);
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => {
+      size += c.length;
+      if (size > MAX_BODY) { reject(new HttpError(413, 'Dữ liệu gửi lên quá lớn')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
+      catch (e) { reject(new HttpError(400, 'Dữ liệu không hợp lệ')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+/* ---------- Phiên đăng nhập ---------- */
+function currentUser(req) {
+  const tok = parseCookies(req).sid; if (!tok) return null;
+  const h = sha(tok), now = Date.now();
+  const s = db.sessions.find(x => x.h === h && x.exp > now);
+  return s ? db.users.find(u => u.id === s.uid) || null : null;
+}
+function startSession(req, res, user) {
+  const tok = crypto.randomBytes(32).toString('hex');
+  db.sessions = db.sessions.filter(s => s.exp > Date.now());
+  db.sessions.push({ h: sha(tok), uid: user.id, exp: Date.now() + SESSION_MS });
+  save();
+  setCookie(req, res, tok, SESSION_MS / 1000);
+}
+const pubUser = u => ({ id: u.id, name: u.name, email: u.email, role: u.role });
+const needLogin = req => currentUser(req) || fail(401, 'Vui lòng đăng nhập');
+const needAdmin = req => { const u = needLogin(req); if (u.role !== 'admin') fail(403, 'Không có quyền truy cập'); return u; };
+const pubOrder = o => ({ id: o.id, code: o.code, amount: o.amount, status: o.status, note: o.note || '', receipt: !!o.receipt, created: o.created, updated: o.updated });
+
+function newOrderCode() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (;;) {
+    let c = 'IC';
+    for (let i = 0; i < 6; i++) c += A[crypto.randomInt(A.length)];
+    if (!db.orders.some(o => o.code === c)) return c;
+  }
+}
+
+/* ---------- Admin mặc định ---------- */
+function ensureAdmin() {
+  const email = nguyentiendung162005@gmail.com
+  const pw = Dung162005@@
+  if (email && pw) {
+    if (pw.length < 8) { console.error('ADMIN_PASSWORD phải từ 8 ký tự'); process.exit(1); }
+    const u = db.users.find(x => x.email === email);
+    if (u) { if (u.role !== 'admin') { u.role = 'admin'; save(); console.log('Đã nâng quyền Admin cho', email); } }
+    else {
+      db.users.push({ id: rid(), name: 'Admin', email, pass: hashPw(pw), role: 'admin', created: Date.now() });
+      save(); console.log('Đã tạo tài khoản Admin:', email);
+    }
+    return;
+  }
+  if (!db.users.some(u => u.role === 'admin')) {
+    const gen = crypto.randomBytes(9).toString('base64url');
+    db.users.push({ id: rid(), name: 'Admin', email: 'admin@icloudstore.local', pass: hashPw(gen), role: 'admin', created: Date.now() });
+    save();
+    console.log('==========================================================');
+    console.log(' Đã tạo Admin mặc định (chỉ hiển thị 1 lần, hãy ghi lại):');
+    console.log('   Email   : admin@icloudstore.local');
+    console.log('   Mật khẩu: ' + gen);
+    console.log(' Hoặc đặt ADMIN_EMAIL / ADMIN_PASSWORD để dùng email riêng.');
+    console.log('==========================================================');
+  }
+}
+
+/* ---------- API ---------- */
+const MIME = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
+function detectImage(buf) {
+  if (buf.length > 12 && buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  if (buf.length > 12 && buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP') return 'webp';
+  return null;
+}
+
+async function api(req, res, url) {
+  const m = req.method, p = url.pathname, ip = ipOf(req);
+
+  if (m === 'POST') {
+    if (!String(req.headers['content-type'] || '').startsWith('application/json')) fail(415, 'Định dạng không hợp lệ');
+    const o = req.headers.origin;
+    if (o) { try { if (new URL(o).host !== req.headers.host) fail(403, 'Yêu cầu bị từ chối'); } catch (e) { fail(403, 'Yêu cầu bị từ chối'); } }
+  }
+
+  if (m === 'GET' && p === '/api/me') {
+    const u = currentUser(req);
+    return send(res, 200, { user: u ? pubUser(u) : null });
+  }
+
+  if (m === 'POST' && p === '/api/register') {
+    if (limited('reg:' + ip, 10, 3600e3)) fail(429, 'Bạn thao tác quá nhiều, vui lòng thử lại sau');
+    const b = await readBody(req);
+    const name = clean(b.name).slice(0, 80), email = clean(b.email).toLowerCase(), pw = String(b.password ?? '');
+    if (!name || !email || !pw) fail(400, 'Vui lòng điền đầy đủ thông tin');
+    if (!EMAIL_RE.test(email) || email.length > 120) fail(400, 'Địa chỉ email không hợp lệ');
+    if (pw.length < 8) fail(400, 'Mật khẩu tối thiểu 8 ký tự');
+    if (pw.length > 200) fail(400, 'Mật khẩu quá dài');
+    if (db.users.some(u => u.email === email)) fail(409, 'Email này đã được đăng ký');
+    const u = { id: rid(), name, email, pass: hashPw(pw), role: 'customer', created: Date.now() };
+    db.users.push(u); save();
+    startSession(req, res, u);
+    return send(res, 200, { user: pubUser(u) });
+  }
+
+  if (m === 'POST' && p === '/api/login') {
+    const b = await readBody(req);
+    const email = clean(b.email).toLowerCase(), pw = String(b.password ?? '');
+    if (limited('login:' + ip, 15, 15 * 60e3) || limited('loginE:' + email, 8, 15 * 60e3)) fail(429, 'Đăng nhập sai quá nhiều lần, vui lòng thử lại sau 15 phút');
+    const u = db.users.find(x => x.email === email);
+    let ok = false;
+    try { ok = checkPw(pw.slice(0, 200), u ? u.pass : DUMMY) && !!u; } catch (e) {}
+    if (!ok) fail(401, 'Email hoặc mật khẩu không đúng');
+    startSession(req, res, u);
+    return send(res, 200, { user: pubUser(u) });
+  }
+
+  /* Đăng nhập riêng cho Admin: tài khoản khách không vào được */
+  if (m === 'POST' && p === '/api/admin/login') {
+    const b = await readBody(req);
+    const email = clean(b.email).toLowerCase(), pw = String(b.password ?? '');
+    if (limited('alogin:' + ip, 10, 15 * 60e3) || limited('aloginE:' + email, 6, 15 * 60e3)) fail(429, 'Đăng nhập sai quá nhiều lần, vui lòng thử lại sau 15 phút');
+    const u = db.users.find(x => x.email === email);
+    let ok = false;
+    try { ok = checkPw(pw.slice(0, 200), u ? u.pass : DUMMY) && !!u && u.role === 'admin'; } catch (e) {}
+    if (!ok) fail(401, 'Sai thông tin đăng nhập Admin');
+    startSession(req, res, u);
+    return send(res, 200, { user: pubUser(u) });
+  }
+
+  if (m === 'POST' && p === '/api/logout') {
+    const tok = parseCookies(req).sid;
+    if (tok) { const h = sha(tok); db.sessions = db.sessions.filter(s => s.h !== h); save(); }
+    setCookie(req, res, '', 0);
+    return send(res, 200, { ok: true });
+  }
+
+  /* Quên mật khẩu: không tiết lộ email có tồn tại hay không */
+  if (m === 'POST' && p === '/api/forgot') {
+    if (limited('forgot:' + ip, 8, 3600e3)) fail(429, 'Bạn thao tác quá nhiều, vui lòng thử lại sau');
+    const b = await readBody(req);
+    const u = db.users.find(x => x.email === clean(b.email).toLowerCase());
+    if (u && u.role !== 'admin') { u.resetRequested = Date.now(); save(); }
+    return send(res, 200, { ok: true });
+  }
+
+  if (m === 'POST' && p === '/api/reset') {
+    const b = await readBody(req);
+    const email = clean(b.email).toLowerCase(), code = clean(b.code), pw = String(b.password ?? '');
+    if (limited('reset:' + ip, 10, 3600e3)) fail(429, 'Bạn thao tác quá nhiều, vui lòng thử lại sau');
+    if (pw.length < 8) fail(400, 'Mật khẩu mới tối thiểu 8 ký tự');
+    if (pw.length > 200) fail(400, 'Mật khẩu quá dài');
+    const u = db.users.find(x => x.email === email);
+    const bad = () => fail(400, 'Mã đặt lại không đúng hoặc đã hết hạn');
+    if (!u || !u.resetHash || u.resetExp < Date.now()) bad();
+    if ((u.resetTries = (u.resetTries || 0) + 1) > 5) { u.resetHash = null; save(); bad(); }
+    const a = Buffer.from(sha(code)), c = Buffer.from(u.resetHash);
+    if (!(a.length === c.length && crypto.timingSafeEqual(a, c))) { save(); bad(); }
+    u.pass = hashPw(pw); u.resetHash = null; u.resetExp = 0; u.resetTries = 0; u.resetRequested = 0;
+    db.sessions = db.sessions.filter(s => s.uid !== u.id);
+    save();
+    return send(res, 200, { ok: true });
+  }
+
+  /* ----- Đơn hàng của khách ----- */
+  if (m === 'GET' && p === '/api/orders') {
+    const u = needLogin(req);
+    const list = db.orders.filter(o => o.userId === u.id).sort((a, b) => b.created - a.created).map(pubOrder);
+    return send(res, 200, { orders: list });
+  }
+
+  if (m === 'POST' && p === '/api/orders') {
+    const u = needLogin(req);
+    await readBody(req);
+    const mine = db.orders.filter(o => o.userId === u.id);
+    let o = mine.filter(x => x.status === 'pending' && !x.receipt).sort((a, b) => b.created - a.created)[0];
+    if (!o) {
+      if (mine.filter(x => x.status === 'pending' || x.status === 'submitted').length >= 5) fail(429, 'Bạn có quá nhiều đơn chưa hoàn tất');
+      const now = Date.now();
+      o = { id: rid(), code: newOrderCode(), userId: u.id, amount: PRICE, status: 'pending', note: '', receipt: null, created: now, updated: now };
+      db.orders.push(o); save();
+    }
+    return send(res, 200, { order: pubOrder(o) });
+  }
+
+  if (m === 'POST' && p === '/api/receipt') {
+    const u = needLogin(req);
+    const b = await readBody(req);
+    const o = db.orders.find(x => x.code === clean(b.code) && x.userId === u.id);
+    if (!o) fail(404, 'Không tìm thấy đơn hàng');
+    if (o.status !== 'pending' && o.status !== 'rejected') fail(400, 'Đơn hàng này không thể gửi thêm biên lai');
+    const mt = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.image || ''));
+    if (!mt) fail(400, 'Ảnh biên lai không hợp lệ');
+    const buf = Buffer.from(mt[2], 'base64');
+    if (buf.length > MAX_IMG) fail(400, 'Ảnh tối đa 3MB');
+    const ext = detectImage(buf);
+    if (!ext) fail(400, 'Tệp không phải ảnh PNG/JPG/WEBP hợp lệ');
+    if (o.receipt) fs.rm(path.join(REC, o.receipt), () => {});
+    const fname = o.id + '-' + rid() + '.' + ext;
+    fs.writeFileSync(path.join(REC, fname), buf);
+    o.receipt = fname; o.status = 'submitted'; o.note = ''; o.updated = Date.now();
+    save();
+    return send(res, 200, { order: pubOrder(o) });
+  }
+
+  const rm = /^\/api\/receipt\/([a-f0-9]{16})$/.exec(p);
+  if (m === 'GET' && rm) {
+    const u = needLogin(req);
+    const o = db.orders.find(x => x.id === rm[1]);
+    if (!o || !o.receipt || (o.userId !== u.id && u.role !== 'admin')) fail(404, 'Không tìm thấy biên lai');
+    const ext = path.extname(o.receipt).slice(1);
+    let data; try { data = fs.readFileSync(path.join(REC, o.receipt)); } catch (e) { fail(404, 'Không tìm thấy biên lai'); }
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' });
+    return res.end(data);
+  }
+
+  /* ----- Admin ----- */
+  if (m === 'GET' && p === '/api/admin/data') {
+    needAdmin(req);
+    const byId = new Map(db.users.map(u => [u.id, u]));
+    const orders = db.orders.slice().sort((a, b) => b.created - a.created).map(o => {
+      const u = byId.get(o.userId) || {};
+      return Object.assign(pubOrder(o), { name: u.name || '?', email: u.email || '?' });
+    });
+    const users = db.users.slice().sort((a, b) => b.created - a.created).map(u => ({
+      id: u.id, name: u.name, email: u.email, role: u.role, created: u.created,
+      orders: db.orders.filter(o => o.userId === u.id).length,
+      resetRequested: !!u.resetRequested && !u.resetHash
+    }));
+    const revenue = db.orders.filter(o => o.status === 'approved').reduce((s, o) => s + o.amount, 0);
+    return send(res, 200, { users, orders, revenue });
+  }
+
+  if (m === 'POST' && p === '/api/admin/order') {
+    needAdmin(req);
+    const b = await readBody(req);
+    const o = db.orders.find(x => x.id === clean(b.id));
+    if (!o) fail(404, 'Không tìm thấy đơn hàng');
+    const st = clean(b.status);
+    if (st !== 'approved' && st !== 'rejected') fail(400, 'Trạng thái không hợp lệ');
+    if (o.status === 'approved') fail(400, 'Đơn đã được duyệt, không thể thay đổi');
+    if (o.status === 'pending') fail(400, 'Khách chưa gửi biên lai');
+    if (st === 'rejected' && o.status !== 'submitted') fail(400, 'Chỉ từ chối được đơn đang chờ xác nhận');
+    o.status = st; o.note = st === 'rejected' ? clean(b.note).slice(0, 300) : ''; o.updated = Date.now();
+    save();
+    return send(res, 200, { order: pubOrder(o) });
+  }
+
+  if (m === 'POST' && p === '/api/admin/reset') {
+    needAdmin(req);
+    const b = await readBody(req);
+    const u = db.users.find(x => x.id === clean(b.userId));
+    if (!u) fail(404, 'Không tìm thấy khách hàng');
+    if (u.role === 'admin') fail(400, 'Không cấp mã cho tài khoản Admin');
+    const code = String(crypto.randomInt(0, 1e8)).padStart(8, '0');
+    u.resetHash = sha(code); u.resetExp = Date.now() + RESET_MS; u.resetTries = 0; u.resetRequested = 0;
+    save();
+    return send(res, 200, { code, email: u.email, minutes: RESET_MS / 60000 });
+  }
+
+  fail(404, 'Không tìm thấy');
+}
+
+/* ---------- Server ---------- */
+const HEAD = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' };
+const server = http.createServer(async (req, res) => {
+  for (const k in HEAD) res.setHeader(k, HEAD[k]);
+  try {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if ((req.method === 'GET' || req.method === 'HEAD') && (url.pathname === '/' || url.pathname === '/index.html')) {
+      const html = fs.readFileSync(path.join(__dirname, 'index.html'));
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      return res.end(req.method === 'HEAD' ? undefined : html);
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('404');
+  } catch (e) {
+    if (e instanceof HttpError) return send(res, e.status, { error: e.message });
+    console.error(e);
+    send(res, 500, { error: 'Lỗi máy chủ' });
+  }
+});
+
+ensureAdmin();
+server.listen(PORT, () => console.log('iCloudStore đang chạy tại http://localhost:' + PORT));
